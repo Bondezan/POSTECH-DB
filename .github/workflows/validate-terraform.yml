@@ -1,0 +1,39 @@
+name: Validate Terraform
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "infra/terraform/**"
+      - ".github/workflows/validate-terraform.yml"
+  pull_request:
+    paths:
+      - "infra/terraform/**"
+      - ".github/workflows/validate-terraform.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate PostgreSQL stacks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.4
+          terraform_wrapper: false
+
+      - name: Format and validate Terraform without AWS credentials
+        run: |
+          set -euo pipefail
+          terraform fmt -check -recursive infra/terraform
+          for environment in infra/terraform/environments/*/; do
+            echo "Validating $environment"
+            terraform -chdir="$environment" init -backend=false -input=false
+            terraform -chdir="$environment" validate
+          done

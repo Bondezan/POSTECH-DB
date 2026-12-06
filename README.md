@@ -32,3 +32,30 @@ Conexão com Django  | Perfeita    | Boa         | Apenas Teste| Ruim        | C
 *   **Por que não o MongoDB?** Por ser NoSQL, ele carece de mecanismos nativos eficientes para garantir a consistência relacional exigida entre tabelas cruciais do domínio (Cliente ➡️ Veículo ➡️ Peças ➡️ OS).
 
 ---
+
+## Infraestrutura PostgreSQL
+
+Este repositório centraliza os stacks Terraform e a pipeline de banco:
+
+- `infra/terraform/environments/aws-postgres`: RDS PostgreSQL, subnet group nas subnets privadas da VPC da aplicação, security group permitindo a porta 5432 somente a partir do security group do EKS e política de backup.
+- `infra/terraform/environments/local-postgres`: PostgreSQL StatefulSet/PVC e recursos de suporte para o ambiente Kind de desenvolvimento e CI.
+- `.github/workflows/terraform-postgres.yml`: pipeline manual `plan`/`apply`/`destroy` para AWS; também valida o stack local.
+- `.github/workflows/validate-terraform.yml`: formata e valida os dois stacks em push/PR, sem credenciais AWS.
+
+### Fluxo AWS
+
+O stack AWS pressupõe que a VPC e o cluster EKS já existam com os nomes/tags padrão (`postech-dev-vpc`, subnets privadas com tag `Type=Private` e cluster `postech-dev`). A pipeline `Terraform PostgreSQL` é independente e iniciada manualmente; ela não chama nem é chamada por workflows do `POSTECH`. A dependência é apenas dos recursos de rede/cluster que já precisam existir para o RDS se conectar ao EKS.
+
+Configure no repositório `POSTECH-DB` os secrets `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_ACCOUNT_ID` e `AWS_REGION`, e crie o environment `aws-lab` com reviewers obrigatórios. As credenciais temporárias devem ser atualizadas quando o AWS Academy as renovar. O state remoto fica em `postech-tfstate-<AWS_ACCOUNT_ID>-<AWS_REGION>`, na chave `postech/aws-postgres/terraform.tfstate`.
+
+Para um ambiente novo após o reset diário, execute manualmente: (1) no `POSTECH`, `Terraform AWS (EKS and API)` com `operation=provision`; (2) aqui, `Terraform PostgreSQL` com `plan` e depois `apply`; (3) no `POSTECH`, `Terraform AWS (EKS and API)` com `operation=deploy`. Cada pipeline é iniciada separadamente pelo usuário.
+
+O RDS é privado e criptografado, usa Secrets Manager para a senha master, retém backups automáticos por 7 dias e cria um snapshot final na destruição. Para iniciar um ciclo novo, execute `destroy` e depois `apply` manualmente; o banco será criado vazio e o snapshot anterior não será restaurado. Se o reset diário do AWS Academy apagar a conta ou os snapshots, eles não podem ser recuperados por esta configuração.
+
+Na primeira execução após separar o RDS do state Terraform antigo do `POSTECH`, execute uma vez `Terraform AWS (EKS and API)` com `operation=recreate` e `confirm_recreate=DESTROY`. Isso remove os recursos legados e recria EKS/VPC. Depois execute aqui `apply` e, no `POSTECH`, `deploy`. A migração inicial é destrutiva para os dados atuais; o RDS legado estava configurado sem snapshot final.
+
+Para recriar um ambiente que ainda está ativo, execute `destroy` aqui antes de `recreate` no `POSTECH`; depois rode `apply` aqui e `deploy` no `POSTECH`. O `recreate` do workflow da aplicação não gerencia o RDS.
+
+### Stack local Kind
+
+O stack local consome um kubeconfig existente. Ao executar `infra/terraform/environments/local-postgres` fora do CI, informe o caminho com `TF_VAR_kubeconfig_path`. A senha, o token do webhook e a chave Django ficam no state local; proteja-o como credencial e não versione state, kubeconfig ou arquivos `*.tfvars`.
