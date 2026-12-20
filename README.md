@@ -48,11 +48,11 @@ O stack AWS pressupõe que a VPC e o cluster EKS já existam com os nomes/tags p
 
 Configure no repositório `POSTECH-DB` os secrets `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_ACCOUNT_ID` e `AWS_REGION`, e crie o environment `aws-lab` com reviewers obrigatórios. As credenciais temporárias devem ser atualizadas quando o AWS Academy as renovar. O state remoto fica em `postech-tfstate-<AWS_ACCOUNT_ID>-<AWS_REGION>`, na chave `postech/aws-postgres/terraform.tfstate`.
 
-Para um ambiente novo após o reset diário, execute manualmente: (1) no `POSTECH`, `Terraform AWS (EKS and API)` com `operation=provision`; (2) aqui, `Terraform PostgreSQL` com `plan` e depois `apply`; (3) no `POSTECH`, `Terraform AWS (EKS and API)` com `operation=deploy`. Cada pipeline é iniciada separadamente pelo usuário.
+Para um ambiente novo após o reset diário, execute manualmente: (1) no `POSTECH-INFRA-API`, `Terraform AWS (EKS)` com `operation=provision`; (2) aqui, `Terraform PostgreSQL` com `plan` e depois `apply`; (3) no `POSTECH`, faça um push na `main` para publicar a imagem e executar o deploy da API no EKS. Cada pipeline é iniciada separadamente pelo usuário.
 
 O RDS é privado e criptografado, usa Secrets Manager para a senha master, retém backups automáticos por 7 dias e cria um snapshot final na destruição. Para iniciar um ciclo novo, execute `destroy` e depois `apply` manualmente; o banco será criado vazio e o snapshot anterior não será restaurado. Se o reset diário do AWS Academy apagar a conta ou os snapshots, eles não podem ser recuperados por esta configuração.
 
-Na primeira execução após separar o RDS do state Terraform antigo do `POSTECH`, execute uma vez `Terraform AWS (EKS and API)` com `operation=recreate` e `confirm_recreate=DESTROY`. Isso remove os recursos legados e recria EKS/VPC. Depois execute aqui `apply` e, no `POSTECH`, `deploy`. A migração inicial é destrutiva para os dados atuais; o RDS legado estava configurado sem snapshot final.
+Na primeira execução após separar o RDS do state Terraform antigo do `POSTECH`, execute uma vez `Terraform AWS (EKS)` com `operation=recreate` e `confirm_recreate=DESTROY`. Isso remove os recursos legados e recria EKS/VPC. Depois execute aqui `apply` e, no `POSTECH`, faça o deploy da API. A migração inicial é destrutiva para os dados atuais; o RDS legado estava configurado sem snapshot final.
 
 Para recriar um ambiente que ainda está ativo, execute `destroy` aqui antes de `recreate` no `POSTECH`; depois rode `apply` aqui e `deploy` no `POSTECH`. O `recreate` do workflow da aplicação não gerencia o RDS.
 
